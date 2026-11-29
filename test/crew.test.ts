@@ -1,0 +1,37 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { isProtectedBranch, canStart } from "../src/commands/crew.ts";
+import type { Worker } from "../src/types.ts";
+
+test("protected branches are refused", () => {
+  for (const branch of ["main", "master", "develop", "development", "release/1.2", "trunk"]) {
+    assert.equal(isProtectedBranch(branch, "trunk"), true, branch);
+  }
+  assert.equal(isProtectedBranch("feature/health", "main"), false);
+});
+
+const worker = (status: Worker["status"], archived = false): Worker => ({
+  id: Math.random().toString(36).slice(2), role: "implementer", host: "mac", hostId: "h", workspaceId: "w",
+  terminalId: "t", branch: "feature/x", pr: null, status, needsYou: false, waitingOn: null,
+  lastActiveAt: "2026-11-30T00:00:00.000Z", lastReport: null, nudgedAt: null, archived,
+});
+
+test("the concurrency cap counts running workers only", () => {
+  const five = [worker("working"), worker("working"), worker("waiting"), worker("working"), worker("waiting")];
+  assert.equal(canStart(five, 5), false);
+  assert.equal(canStart([...five.slice(0, 4), worker("working", true)], 5), true);
+  assert.equal(canStart([...five.slice(0, 4), worker("idle")], 5), true);
+});
+
+import { isOwnTrustPrompt } from "../src/commands/crew.ts";
+
+const trustScreen = (path: string) =>
+  [" Accessing workspace:", "", ` ${path}`, "", " Quick safety check: Is this a project you created or one you trust?",
+   " ❯ No, exit", "   Yes, I trust this folder"].join("\n");
+
+test("the trust prompt is confirmed only for the worktree the captain just created", () => {
+  const ours = "/Users/n/.paradev/worktrees/cli-harness/chore/captain-hello";
+  assert.equal(isOwnTrustPrompt(trustScreen(ours), ours), true);
+  assert.equal(isOwnTrustPrompt(trustScreen("/Users/n/Downloads/random"), ours), false);
+  assert.equal(isOwnTrustPrompt("Claude is working…", ours), false);
+});

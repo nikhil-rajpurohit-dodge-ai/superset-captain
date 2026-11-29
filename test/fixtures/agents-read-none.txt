@@ -1,0 +1,17 @@
+User: Brief follows.
+
+Assistant: Earlier turn.
+
+CAPTAIN-REPORT
+worker: w
+state: working
+summary: halfway
+pr: none
+head: none
+checks: none
+needs: none
+lesson: none
+
+User: [Router] End your turn with the CAPTAIN-REPORT block from your brief.
+
+Assistant: Still working on the tests, will report next turn.

@@ -1,0 +1,21 @@
+{
+  "name": "superset-captain",
+  "version": "0.1.0",
+  "description": "Capy-style Captain and crew orchestrator for Paradev (superset CLI)",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "captain": "bin/captain.ts"
+  },
+  "engines": {
+    "node": ">=24.22.1 <25"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "typecheck": "tsc"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "5.9"
+  }
+}
