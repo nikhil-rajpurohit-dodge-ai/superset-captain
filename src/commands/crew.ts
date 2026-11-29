@@ -14,6 +14,14 @@ const TEMPLATE_DIR = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "
 export const CONCURRENCY_CAP = 5;
 const PROTECTED = [/^main$/, /^master$/, /^develop$/, /^development$/, /^release\//];
 
+export const REVIEW_AT = /^CAPTAIN-REVIEW-AT (\S+)\s*$/m;
+
+// Paradev's --pr resolves the PR with the host's default gh account, which may not see the repo.
+// The reviewer's worktree fetches the PR head itself, through the captain's credential helper.
+export function reviewCheckoutScript(pr: number): string {
+  return `git fetch -q origin pull/${pr}/head && git checkout -q --detach FETCH_HEAD && echo "CAPTAIN-REVIEW""-AT $(git rev-parse HEAD)"`;
+}
+
 export function isProtectedBranch(branch: string, defaultBranchName: string): boolean {
   return branch === defaultBranchName || PROTECTED.some((pattern) => pattern.test(branch));
 }
@@ -111,8 +119,7 @@ export async function startWorker(
     hostId,
     projectId,
     name: crewWorkspaceName(id),
-    branch: input.role === "implementer" ? input.branch : undefined,
-    pr: input.role === "reviewer" ? input.pr : undefined,
+    branch: input.role === "implementer" ? input.branch : `review/pr-${input.pr}-${id}`,
     tags: [captainTag(captain.name)],
   });
 
@@ -120,6 +127,11 @@ export async function startWorker(
   if (identity[1] !== captain.githubAccount) {
     await superset.workspacesArchive(hostId, workspaceId).catch(() => {});
     throw new Error(`worker ${id} would push as ${identity[1]}, not ${captain.githubAccount}; sign ${captain.githubAccount} in to gh on ${alias}`);
+  }
+
+  if (input.role === "reviewer") {
+    const checkedOut = await runOnHost(hostId, workspaceId, reviewCheckoutScript(input.pr!), REVIEW_AT);
+    console.error(`reviewer ${id} is at PR #${input.pr} head ${checkedOut[1].slice(0, 7)}`);
   }
 
   const crewRules = readFileSync(ledgerPath(captain.name, "CREW.md"), "utf8");
@@ -132,6 +144,7 @@ export async function startWorker(
     pr: String(input.pr ?? ""),
     brief: input.brief,
     crew: crewRules,
+    gh: `GH_TOKEN=$(gh auth token --user ${captain.githubAccount}) gh`,
   });
   const { sessionId } = await superset.agentsCreate({
     hostId,

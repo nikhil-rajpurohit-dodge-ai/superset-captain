@@ -35,3 +35,13 @@ test("the trust prompt is confirmed only for the worktree the captain just creat
   assert.equal(isOwnTrustPrompt(trustScreen("/Users/n/Downloads/random"), ours), false);
   assert.equal(isOwnTrustPrompt("Claude is working…", ours), false);
 });
+
+import { reviewCheckoutScript, REVIEW_AT } from "../src/commands/crew.ts";
+
+test("a reviewer checks out the PR head itself, through the captain's credentials, not Paradev's --pr", () => {
+  const script = reviewCheckoutScript(12);
+  assert.match(script, /git fetch -q origin pull\/12\/head/);
+  assert.match(script, /git checkout -q --detach FETCH_HEAD/);
+  assert.ok(!REVIEW_AT.test(script), "the echoed command line must not match its own marker");
+  assert.equal("CAPTAIN-REVIEW-AT 66d00da1".match(REVIEW_AT)?.[1], "66d00da1");
+});
