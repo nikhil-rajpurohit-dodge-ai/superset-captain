@@ -101,7 +101,8 @@ It re-checks the PR, refuses without their go for the current head, merges pinne
 
 ## Peers (Other Captains)
 - `captain peers` lists captains on the Mac and the VM. `captain read <peer>` shows a peer's digest.
-- Message a peer: `captain send <name> --to captain:<peer> "<text>"`. Read its digest first. If AGENTS.md says not to message peers unprompted, don't.
+- Message a peer: `captain send <name> --to captain:<peer> "<text>"`. Read its digest first.
+- Answer a peer only when its message asks something. An acknowledgement needs no answer; never start a thank-you loop. If AGENTS.md says not to message peers unprompted, don't.
 
 ## Close-Out
 When a PR merges or a task is abandoned: `captain crew archive <name> <worker>` (removes its workspace, keeps the branch), update DIGEST (Landed) and NOTES.
