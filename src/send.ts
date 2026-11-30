@@ -18,6 +18,10 @@ export function formatFromCaptain(from: string, text: string): string {
   return `[From Captain ${from}] ${text}`;
 }
 
+export function formatPeerMessage(from: string, to: string, text: string): string {
+  return `${formatFromCaptain(from, text)} (to answer: captain send ${to} --to captain:${from} "<reply>")`;
+}
+
 // Injected text reads as the human's typing in the transcript, so a Captain typing into
 // its own terminal could fake the human's words. Refuse it.
 export function checkNotSelf(captain: Captain, targetTerminalId: string): void {

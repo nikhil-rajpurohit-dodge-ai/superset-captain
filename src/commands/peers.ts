@@ -2,7 +2,7 @@ import { appendFileSync } from "node:fs";
 import { parse, positional, shellQuote } from "../args.ts";
 import { allowedHosts } from "../config.ts";
 import { ledgerPath, readCaptain, readCrew, readJson, writeJsonAtomic } from "../ledger.ts";
-import { checkNotSelf, deliver, formatFromCaptain, type DeliveryMode, type Target } from "../send.ts";
+import { checkNotSelf, deliver, formatFromCaptain, formatPeerMessage, type DeliveryMode, type Target } from "../send.ts";
 import * as superset from "../superset.ts";
 import type { HostAlias } from "../types.ts";
 import { captainTag, runOnHost } from "./new.ts";
@@ -61,7 +61,7 @@ export async function sendCommand(argv: string[]): Promise<void> {
     if (!peer) throw new Error(`no Captain named ${peerName} on the allowed hosts`);
     target = await captainTerminal(peer);
     mode = (values.mode as DeliveryMode) ?? "steer";
-    body = formatFromCaptain(name, text);
+    body = formatPeerMessage(name, peerName, text);
     appendFileSync(ledgerPath(name, "NOTES.md"), `- ${new Date().toISOString()} to ${peerName}: ${text}\n`);
   } else {
     const worker = readCrew(name).find((w) => w.id === values.to);

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { deliver, formatFromCaptain, checkNotSelf, SelfSend } from "../src/send.ts";
+import { deliver, formatFromCaptain, formatPeerMessage, checkNotSelf, SelfSend } from "../src/send.ts";
 import { freshCaptain } from "./helpers.ts";
 
 const target = { hostId: "h", workspaceId: "w", terminalId: "t" };
@@ -50,4 +50,11 @@ test("a captain cannot message its own terminal", () => {
   const captain = freshCaptain();
   assert.throws(() => checkNotSelf(captain, captain.terminalId), SelfSend);
   assert.doesNotThrow(() => checkNotSelf(captain, "someone-else"));
+});
+
+test("a peer message tells the receiving Captain exactly how to answer", () => {
+  assert.equal(
+    formatPeerMessage("harness", "demo", "CI landed"),
+    '[From Captain harness] CI landed (to answer: captain send demo --to captain:harness "<reply>")',
+  );
 });
