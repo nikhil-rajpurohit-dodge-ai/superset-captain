@@ -1,9 +1,10 @@
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { appendEvent } from "./inbox.ts";
-import { ledgerPath, readCrew, readJson, writeCrew } from "./ledger.ts";
+import { ledgerPath, readCrew, readJson, updateCrew } from "./ledger.ts";
 import { parseReport } from "./report.ts";
 import { diffWorkers, type ObservedState } from "./states.ts";
 import type { SnapshotWorkspace } from "./superset.ts";
+import type { Worker } from "./types.ts";
 import { canStart, CONCURRENCY_CAP } from "./commands/crew.ts";
 
 export const NUDGE = "[Router] End your turn with the CAPTAIN-REPORT block from your brief.";
@@ -83,7 +84,22 @@ export function recordEvent(deps: DaemonDeps, event: Parameters<typeof appendEve
 
 // A message we just typed starts a turn; record it so a fast turn's end is judged correctly.
 export function markWorking(name: string, workerId: string): void {
-  writeCrew(name, readCrew(name).map((w) => (w.id === workerId ? { ...w, status: "working" as const, lastActiveAt: new Date().toISOString() } : w)));
+  updateCrew(name, (crew) => crew.map((w) => (w.id === workerId ? { ...w, status: "working" as const, lastActiveAt: new Date().toISOString() } : w)));
+}
+
+export type QueuedStart = { id: string; input: Record<string, unknown> };
+
+// One event per queued task, for the task at the head of the queue, once a slot is free.
+export function queueSlotEvent(queue: QueuedStart[], crew: Worker[], name = "<name>") {
+  const next = queue[0];
+  if (!next || !canStart(crew, CONCURRENCY_CAP)) return null;
+  return {
+    kind: "crew.slot_free",
+    ref: "queue",
+    head: next.id,
+    to: "captain",
+    body: `A slot is free: start queued task ${next.id} with \`captain crew start ${name} --from-queue ${next.id}\` (${queue.length} queued)`,
+  };
 }
 
 export async function tick(deps: DaemonDeps): Promise<void> {
@@ -99,6 +115,8 @@ export async function tick(deps: DaemonDeps): Promise<void> {
       log(`snapshot ${hostId} failed: ${message(error)}`);
       continue;
     }
+    // An empty or malformed snapshot says nothing about our workers; only a real listing without them does.
+    if (workspaces.length === 0) continue;
     for (const worker of active.filter((w) => w.hostId === hostId)) {
       const terminal = workspaces.find((w) => w.id === worker.workspaceId)?.terminals.find((t) => t.id === worker.terminalId);
       observed[worker.terminalId] = !terminal || !terminal.agent ? "gone" : terminal.agent.state;
@@ -118,7 +136,9 @@ export async function tick(deps: DaemonDeps): Promise<void> {
   }
 
   const diff = diffWorkers(crew, observed, reports, deps.now());
-  writeCrew(name, diff.updates);
+  // The crew may have changed during the network calls above: apply our updates by id to the current file.
+  const updates = new Map(diff.updates.map((w) => [w.id, w]));
+  updateCrew(name, (current) => current.map((w) => (w.archived || !updates.has(w.id) ? w : updates.get(w.id)!)));
   for (const event of diff.events) recordEvent(deps, event);
   for (const id of diff.nudges) {
     const worker = diff.updates.find((w) => w.id === id)!;
@@ -132,16 +152,8 @@ export async function tick(deps: DaemonDeps): Promise<void> {
     }
   }
 
-  const queue = readJson<unknown[]>(ledgerPath(name, "queue.json"), []);
-  if (queue.length > 0 && canStart(diff.updates, CONCURRENCY_CAP)) {
-    appendEvent(name, {
-      kind: "crew.slot_free",
-      ref: "queue",
-      head: String(diff.updates.filter((w) => w.status === "working").length),
-      to: "captain",
-      body: `${queue.length} queued task(s) can start now (queue.json)`,
-    });
-  }
+  const slot = queueSlotEvent(readJson<QueuedStart[]>(ledgerPath(name, "queue.json"), []), readCrew(name), name);
+  if (slot) appendEvent(name, slot);
   for (const step of deps.extraSteps ?? []) {
     try {
       await step(deps);

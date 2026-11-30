@@ -63,9 +63,17 @@ function toCheck(item: Json): PrCheck {
   };
 }
 
+const TRUSTED_ASSOCIATIONS = new Set(["OWNER", "MEMBER", "COLLABORATOR"]);
+
 function toFeedback(item: Json, timeKey: string): PrFeedback {
   const login = String((item.author as Json | undefined)?.login ?? "");
-  return { author: login, isBot: isBot(login), at: String(item[timeKey] ?? ""), body: String(item.body ?? "") };
+  return {
+    author: login,
+    isBot: isBot(login),
+    trusted: TRUSTED_ASSOCIATIONS.has(String(item.authorAssociation ?? "")),
+    at: String(item[timeKey] ?? ""),
+    body: String(item.body ?? ""),
+  };
 }
 
 // Trust boundary: gh's JSON is reshaped into the small PrState the router reasons about.

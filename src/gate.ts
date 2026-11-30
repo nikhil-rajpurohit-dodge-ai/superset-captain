@@ -1,5 +1,17 @@
 import type { TranscriptEntry } from "./transcript.ts";
 
+// A commit's own date can be older than its push. Date a head by when the router first saw it,
+// and treat a head the router has not seen yet as pushed just now.
+export function effectivePushAt(
+  lastPushAt: string,
+  seen: { head: string; headSeenAt?: string } | undefined,
+  head: string,
+  now: Date,
+): string {
+  if (!seen || seen.head !== head || !seen.headSeenAt) return now.toISOString();
+  return Date.parse(seen.headSeenAt) > Date.parse(lastPushAt) ? seen.headSeenAt : lastPushAt;
+}
+
 export type Approval = { pr: number; head: string; at: string };
 export type GateVerdict = { allowed: boolean; reason: string; quote: string | null };
 

@@ -1,7 +1,7 @@
 import type { Worker } from "./types.ts";
 
 export type PrCheck = { name: string; status: "completed" | "pending"; conclusion: string | null };
-export type PrFeedback = { author: string; isBot: boolean; at: string; body: string };
+export type PrFeedback = { author: string; isBot: boolean; trusted: boolean; at: string; body: string };
 export type PrState = {
   number: number;
   head: string;
@@ -12,6 +12,7 @@ export type PrState = {
   reviews: PrFeedback[];
   comments: PrFeedback[];
   lastPushAt: string;
+  headSeenAt?: string;
 };
 export type Routed = { to: "owner" | "captain"; kind: string; text: string; key: string };
 
@@ -66,7 +67,8 @@ export function routePr(
     }
   }
 
-  if (next.state === "OPEN" && next.checks.length === 0 && now.getTime() - Date.parse(next.lastPushAt) >= NO_CHECKS_AFTER_MS) {
+  const pushedAt = Math.max(Date.parse(next.lastPushAt), next.headSeenAt ? Date.parse(next.headSeenAt) : 0);
+  if (next.state === "OPEN" && next.checks.length === 0 && now.getTime() - pushedAt >= NO_CHECKS_AFTER_MS) {
     const text = `PR #${n}: no checks reported in 30 minutes since the push of ${short(next.head)}.`;
     routed.push({ to: "owner", kind: "pr.nochecks", key: `pr.nochecks|${n}|${next.head}|owner`, text: `[Router] ${text}` });
     routed.push({ to: "captain", kind: "pr.nochecks", key: `pr.nochecks|${n}|${next.head}`, text });
@@ -75,7 +77,8 @@ export function routePr(
   if (prev !== null) {
     const seen = new Set([...prev.reviews, ...prev.comments].map((f) => `${f.author}|${f.at}`));
     const fresh = [...next.reviews, ...next.comments].filter(
-      (f) => !seen.has(`${f.author}|${f.at}`) && !(opts.ignoreBots && f.isBot),
+      // Workers run unattended with write access: only people with write access (or bots, when asked) steer them.
+      (f) => !seen.has(`${f.author}|${f.at}`) && (f.isBot ? !opts.ignoreBots : f.trusted),
     );
     if (fresh.length > 0) {
       const latest = fresh.map((f) => f.at).sort().at(-1)!;

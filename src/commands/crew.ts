@@ -1,10 +1,12 @@
+import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parse, positional, required, shellQuote } from "../args.ts";
 import { resolveHost } from "../config.ts";
 import { defaultBranch, ghFor } from "../github.ts";
-import { ledgerPath, readCaptain, readCrew, readJson, writeCrew, writeJsonAtomic } from "../ledger.ts";
+import { ledgerPath, readCaptain, readCrew, readJson, updateCrew, updateJson } from "../ledger.ts";
+import type { QueuedStart } from "../daemon.ts";
 import * as superset from "../superset.ts";
 import type { Captain, Worker } from "../types.ts";
 import { captainTag, projectIdByName, runOnHost } from "./new.ts";
@@ -100,12 +102,13 @@ export async function startWorker(
     effort?: string;
     id?: string;
   },
+  queuedId?: string,
 ): Promise<Worker | "queued"> {
   const crew = readCrew(captain.name);
+  const queuePath = ledgerPath(captain.name, "queue.json");
   if (!canStart(crew, CONCURRENCY_CAP)) {
-    const queue = readJson<unknown[]>(ledgerPath(captain.name, "queue.json"), []);
-    queue.push(input);
-    writeJsonAtomic(ledgerPath(captain.name, "queue.json"), queue);
+    // A task started from the queue stays in its place; a new one joins the end.
+    if (!queuedId) updateJson<QueuedStart[]>(queuePath, [], (q) => [...q, { id: `q-${randomUUID().slice(0, 8)}`, input }]);
     return "queued";
   }
   const gh = ghFor(captain.githubAccount);
@@ -177,7 +180,8 @@ export async function startWorker(
     nudgedAt: null,
     archived: false,
   };
-  writeCrew(captain.name, [...readCrew(captain.name), worker]);
+  updateCrew(captain.name, (current) => [...current, worker]);
+  if (queuedId) updateJson<QueuedStart[]>(queuePath, [], (q) => q.filter((entry) => entry.id !== queuedId));
   return worker;
 }
 
@@ -206,6 +210,7 @@ export async function crewCommand(argv: string[]): Promise<void> {
     model: { type: "string" },
     effort: { type: "string" },
     id: { type: "string" },
+    "from-queue": { type: "string" },
     workspace: { type: "string" },
     terminal: { type: "string" },
     to: { type: "string" },
@@ -213,6 +218,14 @@ export async function crewCommand(argv: string[]): Promise<void> {
   const name = positional(positionals, 0, "captain");
   const captain = readCaptain(name);
 
+  if (verb === "start" && values["from-queue"]) {
+    const queuedId = values["from-queue"];
+    const entry = readJson<QueuedStart[]>(ledgerPath(name, "queue.json"), []).find((q) => q.id === queuedId);
+    if (!entry) throw new Error(`no queued task ${queuedId}`);
+    const result = await startWorker(captain, entry.input as Parameters<typeof startWorker>[1], queuedId);
+    console.log(result === "queued" ? `still queued: ${CONCURRENCY_CAP} workers already running` : `started ${result.id} on ${result.host} (terminal ${result.terminalId})`);
+    return;
+  }
   if (verb === "start") {
     required(values, "brief");
     const briefPath = values.brief!;
@@ -250,7 +263,7 @@ export async function crewCommand(argv: string[]): Promise<void> {
       status: "idle", needsYou: false, waitingOn: null, lastActiveAt: new Date().toISOString(), lastReport: null,
       nudgedAt: null, archived: false,
     };
-    writeCrew(name, [...crew, worker]);
+    updateCrew(name, (current) => [...current, worker]);
     console.log(`added ${worker.id} to Captain ${name}'s crew`);
     return;
   }
@@ -259,7 +272,7 @@ export async function crewCommand(argv: string[]): Promise<void> {
   const worker = findWorker(crew, id);
   if (verb === "release") {
     await retag(worker.hostId, worker.workspaceId, captainTag(name), null);
-    writeCrew(name, crew.filter((w) => w.id !== id));
+    updateCrew(name, (current) => current.filter((w) => w.id !== id));
     console.log(`released ${id}`);
     return;
   }
@@ -267,14 +280,14 @@ export async function crewCommand(argv: string[]): Promise<void> {
     required(values, "to");
     const target = readCaptain(values.to!);
     await retag(worker.hostId, worker.workspaceId, captainTag(name), captainTag(target.name));
-    writeCrew(name, crew.filter((w) => w.id !== id));
-    writeCrew(target.name, [...readCrew(target.name), { ...worker, id: uniqueId(readCrew(target.name), worker.id) }]);
+    updateCrew(name, (current) => current.filter((w) => w.id !== id));
+    updateCrew(target.name, (current) => [...current, { ...worker, id: uniqueId(current, worker.id) }]);
     console.log(`moved ${id} to Captain ${target.name}`);
     return;
   }
   if (verb === "archive") {
     await superset.workspacesArchive(worker.hostId, worker.workspaceId);
-    writeCrew(name, crew.map((w) => (w.id === id ? { ...w, archived: true } : w)));
+    updateCrew(name, (current) => current.map((w) => (w.id === id ? { ...w, archived: true } : w)));
     console.log(`archived ${id} (workspace removed, branch kept)`);
     return;
   }

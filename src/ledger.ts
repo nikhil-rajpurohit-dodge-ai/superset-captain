@@ -1,4 +1,4 @@
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { captainHome } from "./config.ts";
@@ -47,6 +47,32 @@ export function writeJsonAtomic(path: string, value: unknown): void {
   renameSync(tmp, path);
 }
 
+const LOCK_STALE_MS = 30_000;
+
+// Serializes read-modify-write between the daemon and CLI commands on one ledger file.
+export function updateJson<T>(path: string, fallback: T, change: (value: T) => T): T {
+  const lock = `${path}.lock`;
+  const deadline = Date.now() + 10_000;
+  for (;;) {
+    try {
+      closeSync(openSync(lock, "wx"));
+      break;
+    } catch {
+      const age = Date.now() - (statSync(lock, { throwIfNoEntry: false })?.mtimeMs ?? Date.now());
+      if (age > LOCK_STALE_MS) rmSync(lock, { force: true });
+      else if (Date.now() > deadline) throw new Error(`ledger file busy: ${lock}`);
+      else Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+    }
+  }
+  try {
+    const next = change(readJson<T>(path, fallback));
+    writeJsonAtomic(path, next);
+    return next;
+  } finally {
+    rmSync(lock, { force: true });
+  }
+}
+
 export function readCaptain(name: string): Captain {
   const path = ledgerPath(name, "captain.json");
   if (!existsSync(path)) throw new Error(`no captain named ${name} on this host (${path})`);
@@ -63,6 +89,10 @@ export function readCrew(name: string): Worker[] {
 
 export function writeCrew(name: string, crew: Worker[]): void {
   writeJsonAtomic(ledgerPath(name, "crew.json"), crew);
+}
+
+export function updateCrew(name: string, change: (crew: Worker[]) => Worker[]): Worker[] {
+  return updateJson<Worker[]>(ledgerPath(name, "crew.json"), [], change);
 }
 
 export function listLocalCaptains(): string[] {

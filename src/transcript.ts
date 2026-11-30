@@ -13,13 +13,18 @@ export function parseTranscript(jsonl: string): TranscriptEntry[] {
   const entries: TranscriptEntry[] = [];
   for (const line of jsonl.split("\n")) {
     if (line.trim() === "") continue;
-    let record: { type?: string; timestamp?: string; isMeta?: boolean; message?: { content?: unknown } };
+    let record: {
+      type?: string; timestamp?: string; isMeta?: boolean; isCompactSummary?: boolean;
+      isSidechain?: boolean; isVisibleInTranscriptOnly?: boolean; message?: { content?: unknown };
+    };
     try {
       record = JSON.parse(line);
     } catch {
       continue;
     }
-    if (record.type !== "user" || record.isMeta || !record.timestamp) continue;
+    // Compaction summaries and sidechains are written as user entries but no person typed them.
+    if (record.type !== "user" || record.isMeta || record.isCompactSummary || record.isSidechain || record.isVisibleInTranscriptOnly) continue;
+    if (!record.timestamp) continue;
     const content = record.message?.content;
     if (typeof content === "string") {
       entries.push({ at: record.timestamp, text: content });

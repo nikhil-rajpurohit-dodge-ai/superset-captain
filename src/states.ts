@@ -99,7 +99,7 @@ export function diffWorkers(
     events.push({
       kind: report.state === "blocked" ? "worker.blocked" : "worker.report",
       ref: worker.id,
-      head: `${report.head ?? "none"}:${summaryHash(report.summary)}`,
+      head: `${report.head ?? "none"}:${report.state}:${summaryHash(report.summary)}`,
       to: "captain",
       body: reportBody(worker, report),
     });

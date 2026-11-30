@@ -3,7 +3,7 @@ import { parse, positional } from "../args.ts";
 import { acquireLock, markWorking, recordEvent, releaseLock, shouldWakeCaptain, tick, type DaemonDeps } from "../daemon.ts";
 import { pendingBytes } from "../inbox.ts";
 import { fireDueTimers } from "../timers.ts";
-import { ledgerPath, readCaptain, readCrew, readJson, writeJsonAtomic } from "../ledger.ts";
+import { ledgerPath, readCaptain, readCrew, readJson, updateJson, writeJsonAtomic } from "../ledger.ts";
 import { deliver, type Target } from "../send.ts";
 import { fetchPr, ghFor } from "../github.ts";
 import { routePr, type PrState } from "../route.ts";
@@ -25,12 +25,14 @@ async function flushPendingSends(deps: DaemonDeps): Promise<void> {
   const path = ledgerPath(deps.name, "pending-sends.json");
   const pending = readJson<PendingSend[]>(path, []);
   if (pending.length === 0) return;
-  const still: PendingSend[] = [];
+  const delivered = new Set<string>();
   for (const item of pending) {
-    if ((await deliver(item.target, item.body, "queue", shortQueue)) === "pending") still.push(item);
-    else deps.log(`delivered queued message to ${item.target.terminalId}`);
+    if ((await deliver(item.target, item.body, "queue", shortQueue)) === "pending") continue;
+    delivered.add(`${item.at}|${item.target.terminalId}|${item.body}`);
+    deps.log(`delivered queued message to ${item.target.terminalId}`);
   }
-  writeJsonAtomic(path, still);
+  // `captain send` may have parked a new message meanwhile: remove only what was delivered.
+  if (delivered.size > 0) updateJson<PendingSend[]>(path, [], (current) => current.filter((item) => !delivered.has(`${item.at}|${item.target.terminalId}|${item.body}`)));
 }
 
 let lastPrPoll = 0;
@@ -55,7 +57,9 @@ async function pollPrs(deps: DaemonDeps): Promise<void> {
       deps.log(`pr #${owner.pr} poll failed: ${error instanceof Error ? error.message : String(error)}`);
       continue;
     }
-    for (const item of routePr(previous[String(owner.pr)] ?? null, next, owner, deps.now(), { ignoreBots: true })) {
+    const before = previous[String(owner.pr)];
+    next = { ...next, headSeenAt: before?.head === next.head ? (before.headSeenAt ?? deps.now().toISOString()) : deps.now().toISOString() };
+    for (const item of routePr(before ?? null, next, owner, deps.now(), { ignoreBots: true })) {
       if (routedKeys.has(item.key)) continue;
       routedKeys.add(item.key);
       if (item.to === "owner") {
@@ -133,7 +137,11 @@ export async function daemonCommand(argv: string[]): Promise<void> {
   const deps = daemonDeps(name);
   deps.log(`router daemon for Captain ${name} started (pid ${process.pid})`);
   while (!existsSync(stopFile)) {
-    await tick(deps);
+    try {
+      await tick(deps);
+    } catch (error) {
+      deps.log(`tick failed: ${error instanceof Error ? error.message : String(error)}`);
+    }
     await new Promise((resolve) => setTimeout(resolve, STATE_POLL_MS));
   }
   rmSync(stopFile);

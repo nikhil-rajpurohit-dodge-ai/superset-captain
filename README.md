@@ -66,7 +66,7 @@ On a private TypeScript repo, from the Mac: one ask produced a plan and waited f
 
 ## Known Limits
 
-- **Merge gate**: `captain pr merge` needs `merge N` typed in the Captain's chat after the current head was pushed, or `captain approve <name> N`. Text sent into the Captain's terminal with `superset terminals send` looks the same as typing in Claude's transcript. Router and peer messages carry prefixes the gate rejects, and `captain send` refuses the Captain's own terminal, but a raw `superset terminals send` from another agent could still pass as you. `captain approve` is the stronger path.
+- **Merge gate**: `captain pr merge` needs `merge N` typed in the Captain's chat after the current head was pushed, or `captain approve <name> N`. Text sent into the Captain's terminal with `superset terminals send` looks the same as typing in Claude's transcript. Router and peer messages carry prefixes the gate rejects, and `captain send` refuses the Captain's own terminal, but a raw `superset terminals send` from another agent could still pass as you. `captain approve` needs a person at an interactive terminal who retypes the PR number, and the skill forbids the Captain from running it; an agent with a shell could still forge either path, so treat the gate as a guard against mistakes, not against a hostile agent.
 - **No cross-host files**: a Captain on one host never reads files on another. Reports come from `superset agents read`; `captain read <peer>` runs on the peer's host.
 - **Paradev cloud workspaces** are not used; only your own hosts.
 - A turn shorter than one poll is caught by its new report, but a worker that ends such a turn without a report is only nudged on the next turn end.

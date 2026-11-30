@@ -58,3 +58,39 @@ test("the router pokes the Captain only when events wait, no waker runs, and the
   assert.equal(shouldWakeCaptain({ ...base, lastPokeAt: "2026-11-30T09:57:00.000Z" }), false, "poked recently");
   assert.equal(shouldWakeCaptain({ ...base, lastPokeAt: "2026-11-30T09:40:00.000Z" }), true, "poked long ago");
 });
+
+import { readCrew } from "../src/ledger.ts";
+
+test("a worker added while a tick is in flight is not lost", async () => {
+  writeCrew("demo", [worker()]);
+  await tick({
+    name: "demo", now: () => new Date(), log: () => {},
+    superset: {
+      snapshot: async () => {
+        writeCrew("demo", [...readCrew("demo"), worker({ id: "w2", terminalId: "t-2" })]);
+        return [{ id: "ws-1", name: "crew: w1", project: "p", branch: "b", terminals: [{ id: "t-1", agent: { id: "claude", state: "working", raw: "working" } }] }];
+      },
+      agentsRead: async () => ({ text: "" }),
+      terminalsSend: async () => {},
+    },
+  });
+  assert.deepEqual(readCrew("demo").map((w) => w.id).sort(), ["w1", "w2"]);
+});
+
+test("an empty snapshot is not taken as every worker dying", async () => {
+  writeCrew("demo", [worker({ status: "working" })]);
+  await tick({
+    name: "demo", now: () => new Date(), log: () => {},
+    superset: { snapshot: async () => [], agentsRead: async () => ({ text: "" }), terminalsSend: async () => {} },
+  });
+  assert.equal(readCrew("demo")[0].status, "working");
+});
+
+import { queueSlotEvent } from "../src/daemon.ts";
+
+test("a free slot names the queued task at the head of the queue, once per task", () => {
+  const queue = [{ id: "q-a", input: { brief: "a" } }, { id: "q-b", input: { brief: "b" } }];
+  assert.equal(queueSlotEvent(queue, [])?.head, "q-a");
+  assert.match(queueSlotEvent(queue, [])!.body, /--from-queue q-a/);
+  assert.equal(queueSlotEvent([], []), null);
+});

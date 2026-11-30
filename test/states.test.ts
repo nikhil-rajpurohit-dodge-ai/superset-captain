@@ -85,3 +85,10 @@ test("a turn that has looked 'working' for 2 hours raises one stuck event for th
   assert.equal(stuck[0].kind, "worker.stuck");
   assert.equal(stuck[0].head, now.toISOString());
 });
+
+test("the same summary moving from working to needs_you is a new event", () => {
+  const w = worker({ status: "working", lastReport: report("working", { summary: "same" }) });
+  const first = diffWorkers([w], { "t-1": "idle" }, { w1: report("working", { summary: "same" }) }, now).events;
+  const second = diffWorkers([w], { "t-1": "idle" }, { w1: report("needs_you", { summary: "same" }) }, now).events;
+  assert.notEqual(first[0]?.head, second[0]?.head);
+});

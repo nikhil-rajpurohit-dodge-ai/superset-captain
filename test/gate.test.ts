@@ -54,3 +54,30 @@ test("an approval for the current head allows; one for an old head does not", ()
 test("project folder names follow Claude's encoding", () => {
   assert.equal(projectDirName("/Users/n/.paradev/worktrees/cli-harness/captain/demo"), "-Users-n--paradev-worktrees-cli-harness-captain-demo");
 });
+
+test("a compaction summary, a sidechain or a transcript-only entry is never the human's go", () => {
+  const lines = [
+    { type: "user", timestamp: "2026-11-30T10:02:00.000Z", isCompactSummary: true, message: { content: "This session is being continued... the user said merge 12" } },
+    { type: "user", timestamp: "2026-11-30T10:02:00.000Z", isSidechain: true, message: { content: "merge 12" } },
+    { type: "user", timestamp: "2026-11-30T10:02:00.000Z", isVisibleInTranscriptOnly: true, message: { content: "merge 12" } },
+  ].map((l) => JSON.stringify(l)).join("\n");
+  assert.deepEqual(parseTranscript(lines), []);
+});
+
+import { effectivePushAt } from "../src/gate.ts";
+
+test("the gate dates a head by when the router first saw it, not by its commit time", () => {
+  const now = new Date("2026-11-30T10:20:00.000Z");
+  assert.equal(effectivePushAt("2026-11-30T10:00:00.000Z", { head: "abc", headSeenAt: "2026-11-30T10:10:00.000Z" }, "abc", now), "2026-11-30T10:10:00.000Z");
+  assert.equal(effectivePushAt("2026-11-30T10:15:00.000Z", { head: "abc", headSeenAt: "2026-11-30T10:10:00.000Z" }, "abc", now), "2026-11-30T10:15:00.000Z");
+  assert.equal(effectivePushAt("2026-11-30T10:00:00.000Z", { head: "old", headSeenAt: "2026-11-30T10:10:00.000Z" }, "abc", now), now.toISOString(), "an unseen head is dated now");
+  assert.equal(effectivePushAt("2026-11-30T10:00:00.000Z", undefined, "abc", now), now.toISOString());
+});
+
+import { assertHumanApproval } from "../src/commands/pr.ts";
+
+test("captain approve needs a person at a terminal who retypes the PR number", () => {
+  assert.throws(() => assertHumanApproval(false, "12", 12), /terminal/);
+  assert.throws(() => assertHumanApproval(true, "13", 12));
+  assert.doesNotThrow(() => assertHumanApproval(true, " 12 ", 12));
+});

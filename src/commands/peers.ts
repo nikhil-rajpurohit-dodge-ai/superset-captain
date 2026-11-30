@@ -1,7 +1,7 @@
 import { appendFileSync } from "node:fs";
 import { parse, positional, shellQuote } from "../args.ts";
 import { allowedHosts } from "../config.ts";
-import { ledgerPath, readCaptain, readCrew, readJson, writeJsonAtomic } from "../ledger.ts";
+import { ledgerPath, readCaptain, readCrew, readJson, updateJson, writeJsonAtomic } from "../ledger.ts";
 import { checkNotSelf, deliver, formatFromCaptain, formatPeerMessage, type DeliveryMode, type Target } from "../send.ts";
 import * as superset from "../superset.ts";
 import type { HostAlias } from "../types.ts";
@@ -71,11 +71,11 @@ export async function sendCommand(argv: string[]): Promise<void> {
     body = formatFromCaptain(name, text);
   }
   checkNotSelf(captain, target.terminalId);
+  // Each typed line is submitted on its own; one line keeps a message from landing as several entries.
+  body = body.replace(/\s*[\r\n]+\s*/g, " ");
   const result = await deliver(target, body, mode, deliveryDeps);
   if (result === "pending") {
-    const pending = readJson<unknown[]>(ledgerPath(name, "pending-sends.json"), []);
-    pending.push({ target, body, at: new Date().toISOString() });
-    writeJsonAtomic(ledgerPath(name, "pending-sends.json"), pending);
+    updateJson<unknown[]>(ledgerPath(name, "pending-sends.json"), [], (pending) => [...pending, { target, body, at: new Date().toISOString() }]);
     console.log("target still busy; queued, the daemon delivers it when the turn ends");
     return;
   }

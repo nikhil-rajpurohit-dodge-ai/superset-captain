@@ -1,17 +1,29 @@
 import { appendFileSync } from "node:fs";
 import { parse, positional } from "../args.ts";
-import { mergeGate, type Approval } from "../gate.ts";
+import { createInterface } from "node:readline/promises";
+import { effectivePushAt, mergeGate, type Approval } from "../gate.ts";
+import type { PrState } from "../route.ts";
 import { defaultBranch, fetchPr, ghFor } from "../github.ts";
 import { ledgerPath, readCaptain, readJson, writeJsonAtomic } from "../ledger.ts";
 import * as superset from "../superset.ts";
 import { captainTranscript } from "../transcript.ts";
 
-// For the human to run themselves: approves the PR's current head only.
+// The Captain has a shell too; a TTY and a retyped PR number keep approval in human hands.
+export function assertHumanApproval(isTty: boolean, typed: string, pr: number): void {
+  if (!isTty) throw new Error("captain approve must be run by you in an interactive terminal");
+  if (typed.trim() !== String(pr)) throw new Error(`approval cancelled: you typed "${typed.trim()}", not ${pr}`);
+}
+
 export async function approveCommand(argv: string[]): Promise<void> {
   const { positionals } = parse(argv, {});
   const name = positional(positionals, 0, "captain");
   const pr = Number(positional(positionals, 1, "pr"));
   const captain = readCaptain(name);
+  if (!process.stdin.isTTY) assertHumanApproval(false, "", pr);
+  const prompt = createInterface({ input: process.stdin, output: process.stdout });
+  const typed = await prompt.question(`Type the PR number to approve #${pr} for merge: `);
+  prompt.close();
+  assertHumanApproval(true, typed, pr);
   const state = await fetchPr(ghFor(captain.githubAccount), captain.repo, pr);
   const path = ledgerPath(name, "approvals.json");
   writeJsonAtomic(path, [...readJson<Approval[]>(path, []), { pr, head: state.head, at: new Date().toISOString() }]);
@@ -46,7 +58,7 @@ export async function prCommand(argv: string[]): Promise<void> {
     readJson<Approval[]>(ledgerPath(name, "approvals.json"), []),
     pr,
     state.head,
-    state.lastPushAt,
+    effectivePushAt(state.lastPushAt, readJson<Record<string, PrState>>(ledgerPath(name, "pr-state.json"), {})[String(pr)], state.head, new Date()),
   );
   if (!verdict.allowed) throw new Error(`refused: ${verdict.reason}`);
   if (values["dry-run"]) {
