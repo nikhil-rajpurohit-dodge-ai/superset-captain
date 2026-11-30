@@ -66,7 +66,7 @@ export function trustPromptKeys(screen: string, worktreePath: string): string | 
   return null;
 }
 
-async function confirmOwnTrustPrompt(hostId: string, workspaceId: string, terminalId: string): Promise<void> {
+export async function confirmOwnTrustPrompt(hostId: string, workspaceId: string, terminalId: string): Promise<void> {
   const worktreePath = (await superset.workspacesList(hostId)).find((w) => w.id === workspaceId)?.worktreePath;
   if (!worktreePath) return;
   const deadline = Date.now() + 30_000;

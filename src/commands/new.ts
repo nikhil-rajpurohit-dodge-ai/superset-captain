@@ -3,6 +3,7 @@ import { resolveHost } from "../config.ts";
 import { initLedger, readCaptain, writeCaptain } from "../ledger.ts";
 import * as superset from "../superset.ts";
 import type { Captain } from "../types.ts";
+import { confirmOwnTrustPrompt } from "./crew.ts";
 
 export const INIT_OK = "CAPTAIN-INIT-OK";
 const INIT_OK_LINE = /^CAPTAIN-INIT-OK\s*$/m;
@@ -123,6 +124,7 @@ export async function newCommand(argv: string[]): Promise<void> {
     agent: "claude",
     prompt: captainPrompt(name),
   });
+  await confirmOwnTrustPrompt(hostId, workspaceId, sessionId);
   const daemon = await superset.terminalsCreate({ hostId, workspaceId, command: `captain daemon ${shellQuote(name)}` });
   const set = ["captain", "init", name, "--set", `terminalId=${sessionId}`, "--set", `daemonTerminalId=${daemon.terminalId}`]
     .map(shellQuote)

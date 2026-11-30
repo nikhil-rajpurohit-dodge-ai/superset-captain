@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { parse, positional, shellQuote } from "../args.ts";
 import { ledgerPath, readCaptain, writeCaptain } from "../ledger.ts";
 import * as superset from "../superset.ts";
+import { confirmOwnTrustPrompt } from "./crew.ts";
 import { captainPrompt } from "./new.ts";
 
 export function daemonPid(name: string): number | null {
@@ -33,6 +34,7 @@ export async function upCommand(argv: string[]): Promise<void> {
       agent: "claude",
       prompt: captainPrompt(name),
     });
+    await confirmOwnTrustPrompt(hostId, workspaceId, sessionId);
     captain.terminalId = sessionId;
     console.log(`restarted Captain ${name} in terminal ${sessionId}`);
   }
