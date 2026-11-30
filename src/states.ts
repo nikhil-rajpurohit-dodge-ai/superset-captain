@@ -21,6 +21,8 @@ function reportBody(worker: Worker, report: Report): string {
   return `${worker.id} (${report.state})${pr}: ${report.summary}.${needs} Checks: ${report.checks}`;
 }
 
+const LONG_TURN_MS = 2 * 60 * 60 * 1000;
+
 function sameReport(a: Report, b: Report | null): boolean {
   return b !== null && a.state === b.state && a.summary === b.summary && a.head === b.head;
 }
@@ -39,6 +41,7 @@ export function diffWorkers(
     const state = observed[before.terminalId] ?? "unknown";
     const worker: Worker = { ...before };
     if (state === "unknown") return worker;
+    if (state !== "working") worker.workingSince = null;
 
     if (state === "gone") {
       if (before.status !== "failed") {
@@ -50,6 +53,12 @@ export function diffWorkers(
     if (state === "working") {
       worker.status = "working";
       worker.lastActiveAt = now.toISOString();
+      if (before.status !== "working" || !before.workingSince) worker.workingSince = now.toISOString();
+      // A prompt Paradev cannot see (a Codex trust or approval screen) looks like a turn that never ends.
+      const since = worker.workingSince!;
+      if (now.getTime() - Date.parse(since) >= LONG_TURN_MS) {
+        events.push({ kind: "worker.stuck", ref: worker.id, head: since, to: "captain", body: `${worker.id} has shown "working" for over 2 hours without a report; read its screen` });
+      }
       return worker;
     }
     if (state === "blocked") {

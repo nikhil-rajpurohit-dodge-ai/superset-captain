@@ -30,6 +30,7 @@ export type Worker = {
   lastActiveAt: string;
   lastReport: Report | null;
   nudgedAt: string | null;
+  workingSince?: string | null;
   archived: boolean;
 };
 

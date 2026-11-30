@@ -70,3 +70,18 @@ test("an idle worker showing the same report again raises nothing", () => {
   const idle = worker({ status: "idle", lastReport: report("final") });
   assert.equal(diffWorkers([idle], { "t-1": "idle" }, { w1: report("final") }, now).events.length, 0);
 });
+
+test("a turn that has looked 'working' for 2 hours raises one stuck event for that turn", () => {
+  const started = worker({ status: "idle" });
+  const first = diffWorkers([started], { "t-1": "working" }, {}, now).updates[0];
+  assert.equal(first.workingSince, now.toISOString());
+
+  const hourLater = new Date(now.getTime() + 60 * 60_000);
+  assert.equal(diffWorkers([first], { "t-1": "working" }, {}, hourLater).events.length, 0);
+
+  const twoHoursLater = new Date(now.getTime() + 121 * 60_000);
+  const stuck = diffWorkers([first], { "t-1": "working" }, {}, twoHoursLater).events;
+  assert.equal(stuck.length, 1);
+  assert.equal(stuck[0].kind, "worker.stuck");
+  assert.equal(stuck[0].head, now.toISOString());
+});
