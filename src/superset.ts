@@ -29,7 +29,7 @@ export type Workspace = {
   worktreePath: string | null;
   projectName: string | null;
 };
-export type Project = { id: string; name: string };
+export type Project = { id: string; name: string; repoPath: string };
 export type Host = { id: string; name: string; online: boolean };
 
 const BIN = process.env.SUPERSET_BIN ?? "superset";
@@ -156,7 +156,7 @@ export async function workspacesArchive(hostId: string, id: string): Promise<voi
 
 export async function projectsList(hostId: string): Promise<Project[]> {
   const raw = asArray(await call(["projects", "list", "--host", hostId]), "projects") as Record<string, unknown>[];
-  return raw.map((p) => ({ id: String(p.id), name: String(p.name ?? "") }));
+  return raw.map((p) => ({ id: String(p.id), name: String(p.name ?? ""), repoPath: String(p.repoPath ?? p.path ?? "") }));
 }
 
 export async function agentsCreate(input: {

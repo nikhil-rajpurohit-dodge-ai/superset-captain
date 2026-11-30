@@ -1,5 +1,6 @@
 import { parse, pollUntil, positional, required, shellQuote } from "../args.ts";
-import { resolveHost } from "../config.ts";
+import { allowedHosts, resolveHost } from "../config.ts";
+import { run } from "../run.ts";
 import { initLedger, readCaptain, writeCaptain } from "../ledger.ts";
 import * as superset from "../superset.ts";
 import type { Captain } from "../types.ts";
@@ -90,6 +91,41 @@ export async function projectIdByName(hostId: string, projectName: string): Prom
   return project.id;
 }
 
+export function repoFromRemote(url: string): string | null {
+  const match = /github\.com[:/]([^/\s]+)\/([^/\s]+?)(?:\.git)?\s*$/.exec(url.trim());
+  return match ? `${match[1]}/${match[2]}` : null;
+}
+
+export function pickProject<T extends { name: string; repoPath: string }>(projects: T[], toplevel: string, repoName: string): T | null {
+  return projects.find((p) => p.repoPath === toplevel) ?? projects.find((p) => p.name === repoName) ?? null;
+}
+
+// `captain new <name>` run inside a repo: fill the missing options from git, Paradev and gh.
+async function fillDefaults(values: { host?: string; project?: string; repo?: string; github?: string }): Promise<void> {
+  if (!values.host) {
+    const hosts = allowedHosts();
+    values.host = hosts.find((h) => h.alias === "mac")?.alias ?? hosts[0]?.alias;
+    if (!values.host) throw new Error("no hosts allowed yet: captain hosts add mac <host id>");
+  }
+  if (!values.repo || !values.project) {
+    const remote = await run("git", ["remote", "get-url", "origin"]);
+    const toplevel = (await run("git", ["rev-parse", "--show-toplevel"])).stdout.trim();
+    values.repo ??= repoFromRemote(remote.stdout) ?? undefined;
+    if (!values.repo) throw new Error("run this inside a GitHub repo, or pass --repo owner/name");
+    if (!values.project) {
+      const project = pickProject(await superset.projectsList(resolveHost(values.host).hostId), toplevel, values.repo.split("/")[1]);
+      if (!project) throw new Error(`no Paradev project for ${values.repo} on ${values.host}: superset projects create --local --import ${toplevel || "<repo folder>"}`);
+      values.project = project.name;
+    }
+  }
+  if (!values.github) {
+    const login = (await run("gh", ["api", "user", "--jq", ".login"])).stdout.trim();
+    if (!login) throw new Error("gh is not signed in: gh auth login, or pass --github <login>");
+    values.github = login;
+  }
+  console.log(`using --host ${values.host} --project ${values.project} --repo ${values.repo} --github ${values.github}`);
+}
+
 export async function newCommand(argv: string[]): Promise<void> {
   const { values, positionals } = parse(argv, {
     host: { type: "string" },
@@ -99,6 +135,7 @@ export async function newCommand(argv: string[]): Promise<void> {
     merge: { type: "string" },
   });
   const name = positional(positionals, 0, "name");
+  await fillDefaults(values);
   required(values, "host", "project", "repo", "github");
   const { alias, hostId } = resolveHost(values.host!);
   const projectId = await projectIdByName(hostId, values.project!);

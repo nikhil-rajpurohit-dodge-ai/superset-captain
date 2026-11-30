@@ -42,8 +42,11 @@ superset projects create --local --name my-app --import ~/code/my-app
 **5. Start a Captain.**
 
 ```bash
-captain new platform --host mac --project my-app --repo owner/my-app --github <gh login from step 1>
+cd ~/code/my-app
+captain new platform
 ```
+
+Inside the repo folder, `new` finds the GitHub repo from `git remote`, the Paradev project by folder or name, the GitHub account from your active `gh` login, and uses the `mac` host. It prints what it picked. Pass any of `--host`, `--project`, `--repo` or `--github` to override, for example `--github <other login>` or `--host vm`.
 
 A `Captain: platform` workspace appears in the sidebar under a `captain-platform` folder, with Claude already running the skill. Talk to it in plain words. Its workers appear in the same folder.
 
