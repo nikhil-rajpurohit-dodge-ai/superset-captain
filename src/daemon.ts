@@ -87,6 +87,13 @@ export function markWorking(name: string, workerId: string): void {
   updateCrew(name, (crew) => crew.map((w) => (w.id === workerId ? { ...w, status: "working" as const, lastActiveAt: new Date().toISOString() } : w)));
 }
 
+// Paradev can drop a workspace's tags; the tag is both the sidebar folder and how peers find a Captain.
+export function missingTagFixes(workspaces: { id: string; tags: string[] }[], ownedIds: string[], tag: string) {
+  return workspaces
+    .filter((w) => ownedIds.includes(w.id) && !w.tags.includes(tag))
+    .map((w) => ({ workspaceId: w.id, tags: [...w.tags, tag] }));
+}
+
 export type QueuedStart = { id: string; input: Record<string, unknown> };
 
 // One event per queued task, for the task at the head of the queue, once a slot is free.

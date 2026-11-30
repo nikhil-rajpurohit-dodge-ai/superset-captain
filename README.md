@@ -57,6 +57,8 @@ A `Captain: platform` workspace appears in the sidebar under a `captain-platform
 
 Every machine that runs a Captain or its workers needs Claude, `gh`, and the project there.
 
+**From any Claude chat:** `captain install` also adds a `captains` skill, so in any Claude chat you can say "start a captain for this repo", "how are my captains doing?", "pause harness" or "delete quick", and Claude runs the commands for you.
+
 ## Talking To The Captain
 
 | You type to the Captain | It does |

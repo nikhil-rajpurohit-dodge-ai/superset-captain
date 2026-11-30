@@ -94,3 +94,18 @@ test("a free slot names the queued task at the head of the queue, once per task"
   assert.match(queueSlotEvent(queue, [])!.body, /--from-queue q-a/);
   assert.equal(queueSlotEvent([], []), null);
 });
+
+import { missingTagFixes } from "../src/daemon.ts";
+
+test("workspaces that lost the captain's folder tag are re-tagged, keeping their other tags", () => {
+  const workspaces = [
+    { id: "ws-captain", tags: [] as string[] },
+    { id: "ws-1", tags: ["captain-demo"] },
+    { id: "ws-2", tags: ["mine"] },
+    { id: "ws-other", tags: [] as string[] },
+  ];
+  assert.deepEqual(missingTagFixes(workspaces, ["ws-captain", "ws-1", "ws-2"], "captain-demo"), [
+    { workspaceId: "ws-captain", tags: ["captain-demo"] },
+    { workspaceId: "ws-2", tags: ["mine", "captain-demo"] },
+  ]);
+});

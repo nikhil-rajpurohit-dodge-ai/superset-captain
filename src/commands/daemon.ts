@@ -1,6 +1,6 @@
 import { existsSync, rmSync } from "node:fs";
 import { parse, positional } from "../args.ts";
-import { acquireLock, markWorking, recordEvent, releaseLock, shouldWakeCaptain, tick, type DaemonDeps } from "../daemon.ts";
+import { acquireLock, markWorking, missingTagFixes, recordEvent, releaseLock, shouldWakeCaptain, tick, type DaemonDeps } from "../daemon.ts";
 import { pendingBytes } from "../inbox.ts";
 import { fireDueTimers } from "../timers.ts";
 import { ledgerPath, readCaptain, readCrew, readJson, updateJson, writeJsonAtomic } from "../ledger.ts";
@@ -75,6 +75,23 @@ async function pollPrs(deps: DaemonDeps): Promise<void> {
   writeJsonAtomic(routedPath, [...routedKeys].slice(-5000));
 }
 
+const TAG_CHECK_MS = 5 * 60_000;
+let lastTagCheck = 0;
+
+async function keepTags(deps: DaemonDeps): Promise<void> {
+  if (Date.now() - lastTagCheck < TAG_CHECK_MS) return;
+  lastTagCheck = Date.now();
+  const captain = readCaptain(deps.name);
+  const owned = [{ hostId: captain.hostId, workspaceId: captain.workspaceId }, ...readCrew(deps.name).filter((w) => !w.archived)];
+  for (const hostId of new Set(owned.map((o) => o.hostId))) {
+    const ids = owned.filter((o) => o.hostId === hostId).map((o) => o.workspaceId);
+    for (const fix of missingTagFixes(await superset.workspacesList(hostId), ids, `captain-${deps.name}`)) {
+      await superset.workspacesUpdate(hostId, fix.workspaceId, { tags: fix.tags });
+      deps.log(`restored tag captain-${deps.name} on workspace ${fix.workspaceId}`);
+    }
+  }
+}
+
 async function wakeCaptainIfUnarmed(deps: DaemonDeps): Promise<void> {
   const pending = pendingBytes(deps.name);
   if (pending <= 0) return;
@@ -113,7 +130,7 @@ export function daemonDeps(name: string): DaemonDeps {
       }
     },
     notify: (title, body) => superset.notify(title, body),
-    extraSteps: [flushPendingSends, pollPrs, wakeCaptainIfUnarmed, async (deps) => void fireDueTimers(deps.name, deps.now())],
+    extraSteps: [flushPendingSends, pollPrs, wakeCaptainIfUnarmed, keepTags, async (deps) => void fireDueTimers(deps.name, deps.now())],
   };
 }
 
