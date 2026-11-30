@@ -56,3 +56,38 @@ test("Codex's own trust prompt is confirmed too, and only for our worktree", () 
   assert.equal(trustPromptKeys(codexTrustScreen(ours), ours), "enter");
   assert.equal(trustPromptKeys(codexTrustScreen("/Users/n/Downloads/random"), ours), null);
 });
+
+import { execFileSync, spawnSync } from "node:child_process";
+import { chmodSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { identityScript } from "../src/commands/crew.ts";
+
+test("worker identity stays in the worker's worktree and never changes the human's checkout", () => {
+  const root = mkdtempSync(join(tmpdir(), "captain-identity-"));
+  const bin = join(root, "bin");
+  execFileSync("mkdir", ["-p", bin]);
+  writeFileSync(join(bin, "gh"), `#!/bin/sh
+case "$*" in
+  "auth token --user bot-account") echo tok123 ;;
+  *".name // .login"*) echo "Bot Person" ;;
+  *"--jq .id"*) echo 42 ;;
+  *"--jq .login"*) echo bot-account ;;
+esac
+`);
+  chmodSync(join(bin, "gh"), 0o755);
+  const main = join(root, "repo");
+  const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8" }).trim();
+  execFileSync("git", ["init", "-q", main]);
+  git(main, "config", "user.name", "Human");
+  git(main, "commit", "-q", "--allow-empty", "-m", "init");
+  const worktree = join(root, "worker");
+  git(main, "worktree", "add", "-q", "-b", "feature/x", worktree);
+
+  const out = execFileSync("sh", ["-c", identityScript("bot-account")], { cwd: worktree, encoding: "utf8", env: { ...process.env, PATH: `${bin}:${process.env.PATH}` } });
+  assert.match(out, /CAPTAIN-IDENTITY bot-account/);
+  assert.equal(git(worktree, "config", "user.name"), "Bot Person");
+  assert.equal(git(main, "config", "user.name"), "Human");
+  const mainHelper = spawnSync("git", ["config", "--local", "--get-all", "credential.https://github.com.helper"], { cwd: main, encoding: "utf8" });
+  assert.equal(mainHelper.stdout.trim(), "", "the human's checkout keeps its own credentials");
+});

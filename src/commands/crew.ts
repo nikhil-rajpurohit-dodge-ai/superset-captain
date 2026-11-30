@@ -48,8 +48,10 @@ export function identityScript(account: string): string {
     `T=$(gh auth token --user ${a} 2>/dev/null)`,
     `if [ -z "$T" ]; then echo "CAPTAIN-IDEN""TITY none"; else`,
     `N=$(GH_TOKEN=$T gh api user --jq '.name // .login'); I=$(GH_TOKEN=$T gh api user --jq .id)`,
-    `git config user.name "$N"; git config user.email "$I+${account}@users.noreply.github.com"`,
-    `git config --unset-all credential.https://github.com.helper 2>/dev/null; git config --add credential.https://github.com.helper ""; git config --add credential.https://github.com.helper ${helper}`,
+    // Per-worktree config: the human's own checkout of an existing repo keeps its identity.
+    `git config extensions.worktreeConfig true`,
+    `git config --worktree user.name "$N"; git config --worktree user.email "$I+${account}@users.noreply.github.com"`,
+    `git config --worktree --unset-all credential.https://github.com.helper 2>/dev/null; git config --worktree --add credential.https://github.com.helper ""; git config --worktree --add credential.https://github.com.helper ${helper}`,
     `mkdir -p .claude; printf '{"env":{"GH_TOKEN":"%s"}}\\n' "$T" > .claude/settings.local.json`,
     `X=$(git rev-parse --git-path info/exclude); mkdir -p "$(dirname "$X")"; grep -qx '.claude/settings.local.json' "$X" 2>/dev/null || echo '.claude/settings.local.json' >> "$X"`,
     `echo "CAPTAIN-IDEN""TITY $(GH_TOKEN=$T gh api user --jq .login)"; fi`,
