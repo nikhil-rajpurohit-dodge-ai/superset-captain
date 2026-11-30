@@ -54,6 +54,8 @@ A `Captain: platform` workspace appears in the sidebar under a `captain-platform
 
 Every machine that runs a Captain or its workers needs Claude, `gh`, and the project there.
 
+## Talking To The Captain
+
 | You type to the Captain | It does |
 |---|---|
 | a task, or several | Asks one round of questions, shows a plan table, waits for `go` |
