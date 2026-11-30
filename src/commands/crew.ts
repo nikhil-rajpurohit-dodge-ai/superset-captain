@@ -56,8 +56,12 @@ export function identityScript(account: string): string {
 
 // Claude asks to trust every new folder. Confirm it only when the screen names the exact
 // worktree this captain just created; anything else stays for a human.
-export function isOwnTrustPrompt(screen: string, worktreePath: string): boolean {
-  return screen.includes("Yes, I trust this folder") && screen.includes(worktreePath);
+// Claude and Codex each ask to trust a new folder. Answer only when the screen names our own worktree.
+export function trustPromptKeys(screen: string, worktreePath: string): string | null {
+  if (!screen.includes(worktreePath)) return null;
+  if (screen.includes("Yes, I trust this folder")) return "down,enter";
+  if (screen.includes("Trust this folder? Codex") && screen.includes("1. Trust and continue")) return "enter";
+  return null;
 }
 
 async function confirmOwnTrustPrompt(hostId: string, workspaceId: string, terminalId: string): Promise<void> {
@@ -66,8 +70,9 @@ async function confirmOwnTrustPrompt(hostId: string, workspaceId: string, termin
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline) {
     const { text } = await superset.terminalsRead({ hostId, workspaceId, terminalId, maxLines: 60 });
-    if (isOwnTrustPrompt(text, worktreePath)) {
-      await superset.terminalsSend({ hostId, workspaceId, terminalId, keys: "down,enter" });
+    const keys = trustPromptKeys(text, worktreePath);
+    if (keys) {
+      await superset.terminalsSend({ hostId, workspaceId, terminalId, keys });
       return;
     }
     if (/CAPTAIN-REPORT|esc to interrupt|^Assistant:/m.test(text)) return;

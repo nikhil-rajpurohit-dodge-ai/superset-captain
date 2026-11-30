@@ -23,7 +23,7 @@ test("the concurrency cap counts running workers only", () => {
   assert.equal(canStart([...five.slice(0, 4), worker("idle")], 5), true);
 });
 
-import { isOwnTrustPrompt } from "../src/commands/crew.ts";
+import { trustPromptKeys } from "../src/commands/crew.ts";
 
 const trustScreen = (path: string) =>
   [" Accessing workspace:", "", ` ${path}`, "", " Quick safety check: Is this a project you created or one you trust?",
@@ -31,9 +31,9 @@ const trustScreen = (path: string) =>
 
 test("the trust prompt is confirmed only for the worktree the captain just created", () => {
   const ours = "/Users/n/.paradev/worktrees/cli-harness/chore/captain-hello";
-  assert.equal(isOwnTrustPrompt(trustScreen(ours), ours), true);
-  assert.equal(isOwnTrustPrompt(trustScreen("/Users/n/Downloads/random"), ours), false);
-  assert.equal(isOwnTrustPrompt("Claude is working…", ours), false);
+  assert.equal(trustPromptKeys(trustScreen(ours), ours), "down,enter");
+  assert.equal(trustPromptKeys(trustScreen("/Users/n/Downloads/random"), ours), null);
+  assert.equal(trustPromptKeys("Claude is working…", ours), null);
 });
 
 import { reviewCheckoutScript, REVIEW_AT } from "../src/commands/crew.ts";
@@ -44,4 +44,15 @@ test("a reviewer checks out the PR head itself, through the captain's credential
   assert.match(script, /git checkout -q --detach FETCH_HEAD/);
   assert.ok(!REVIEW_AT.test(script), "the echoed command line must not match its own marker");
   assert.equal("CAPTAIN-REVIEW-AT 66d00da1".match(REVIEW_AT)?.[1], "66d00da1");
+});
+
+const codexTrustScreen = (path: string) =>
+  ["  Folder access", `  ${path}`, "  Note: You’re in a subdirectory of a Git project. Trusting will apply to the repository root:",
+   "  /Users/n/projects/cli-harness", "  Trust this folder? Codex can read, edit, and run files here, subject to your permission settings.",
+   "› 1. Trust and continue", "  2. Quit", "  enter continue · esc quit"].join("\n");
+
+test("Codex's own trust prompt is confirmed too, and only for our worktree", () => {
+  const ours = "/Users/n/.paradev/worktrees/cli-harness/review/pr-3-review-3";
+  assert.equal(trustPromptKeys(codexTrustScreen(ours), ours), "enter");
+  assert.equal(trustPromptKeys(codexTrustScreen("/Users/n/Downloads/random"), ours), null);
 });
