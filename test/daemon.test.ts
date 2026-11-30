@@ -45,3 +45,16 @@ test("only events that need Nikhil ring the desktop", () => {
   assert.equal(shouldNotify(e("pr.ready")), true);
   assert.equal(shouldNotify(e("timer.due")), false);
 });
+
+import { shouldWakeCaptain } from "../src/daemon.ts";
+
+test("the router pokes the Captain only when events wait, no waker runs, and the Captain is idle", () => {
+  const now = new Date("2026-11-30T10:00:00.000Z");
+  const base = { pendingBytes: 120, waiterSeenAt: "2026-11-30T09:58:00.000Z", captainState: "idle", lastPokeAt: null, now };
+  assert.equal(shouldWakeCaptain(base), true);
+  assert.equal(shouldWakeCaptain({ ...base, pendingBytes: 0 }), false, "nothing waiting");
+  assert.equal(shouldWakeCaptain({ ...base, waiterSeenAt: "2026-11-30T09:59:50.000Z" }), false, "a waker is polling");
+  assert.equal(shouldWakeCaptain({ ...base, captainState: "working" }), false, "the Captain is mid-turn");
+  assert.equal(shouldWakeCaptain({ ...base, lastPokeAt: "2026-11-30T09:57:00.000Z" }), false, "poked recently");
+  assert.equal(shouldWakeCaptain({ ...base, lastPokeAt: "2026-11-30T09:40:00.000Z" }), true, "poked long ago");
+});

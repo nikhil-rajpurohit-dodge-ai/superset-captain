@@ -50,6 +50,23 @@ function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+const WAITER_FRESH_MS = 30_000;
+const POKE_EVERY_MS = 10 * 60_000;
+
+// A Captain turn that dies (laptop sleep, API error) leaves no waker armed; events then sit unread.
+export function shouldWakeCaptain(input: {
+  pendingBytes: number;
+  waiterSeenAt: string | null;
+  captainState: string | undefined;
+  lastPokeAt: string | null;
+  now: Date;
+}): boolean {
+  const now = input.now.getTime();
+  if (input.pendingBytes <= 0 || input.captainState !== "idle") return false;
+  if (input.waiterSeenAt && now - Date.parse(input.waiterSeenAt) < WAITER_FRESH_MS) return false;
+  return !input.lastPokeAt || now - Date.parse(input.lastPokeAt) >= POKE_EVERY_MS;
+}
+
 // Desktop pings are only for things that need the human; everything else waits for the Captain.
 export function shouldNotify(event: { kind: string; body: string }): boolean {
   if (event.kind === "worker.report") return event.body.includes("(needs_you)");

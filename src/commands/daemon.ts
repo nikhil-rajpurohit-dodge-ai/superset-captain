@@ -1,6 +1,7 @@
 import { existsSync, rmSync } from "node:fs";
 import { parse, positional } from "../args.ts";
-import { acquireLock, markWorking, recordEvent, releaseLock, tick, type DaemonDeps } from "../daemon.ts";
+import { acquireLock, markWorking, recordEvent, releaseLock, shouldWakeCaptain, tick, type DaemonDeps } from "../daemon.ts";
+import { pendingBytes } from "../inbox.ts";
 import { fireDueTimers } from "../timers.ts";
 import { ledgerPath, readCaptain, readCrew, readJson, writeJsonAtomic } from "../ledger.ts";
 import { deliver, type Target } from "../send.ts";
@@ -70,6 +71,31 @@ async function pollPrs(deps: DaemonDeps): Promise<void> {
   writeJsonAtomic(routedPath, [...routedKeys].slice(-5000));
 }
 
+async function wakeCaptainIfUnarmed(deps: DaemonDeps): Promise<void> {
+  const pending = pendingBytes(deps.name);
+  if (pending <= 0) return;
+  const captain = readCaptain(deps.name);
+  const pokePath = ledgerPath(deps.name, "poke.json");
+  const captainState = (await superset.snapshot(captain.hostId))
+    .find((w) => w.id === captain.workspaceId)?.terminals.find((t) => t.id === captain.terminalId)?.agent?.state;
+  const input = {
+    pendingBytes: pending,
+    waiterSeenAt: readJson<string | null>(ledgerPath(deps.name, "waiter.json"), null),
+    captainState,
+    lastPokeAt: readJson<string | null>(pokePath, null),
+    now: deps.now(),
+  };
+  if (!shouldWakeCaptain(input)) return;
+  await superset.terminalsSend({
+    hostId: captain.hostId,
+    workspaceId: captain.workspaceId,
+    terminalId: captain.terminalId,
+    text: `[Router] Events are waiting and no waker is armed. Run \`captain wait ${deps.name}\` in the background now.`,
+  });
+  writeJsonAtomic(pokePath, deps.now().toISOString());
+  deps.log("poked the Captain: events waiting, no waker");
+}
+
 export function daemonDeps(name: string): DaemonDeps {
   return {
     name,
@@ -83,7 +109,7 @@ export function daemonDeps(name: string): DaemonDeps {
       }
     },
     notify: (title, body) => superset.notify(title, body),
-    extraSteps: [flushPendingSends, pollPrs, async (deps) => void fireDueTimers(deps.name, deps.now())],
+    extraSteps: [flushPendingSends, pollPrs, wakeCaptainIfUnarmed, async (deps) => void fireDueTimers(deps.name, deps.now())],
   };
 }
 

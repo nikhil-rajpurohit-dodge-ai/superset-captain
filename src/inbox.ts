@@ -42,3 +42,11 @@ export function takeUndelivered(name: string): InboxEvent[] {
     .filter(Boolean)
     .map((line) => JSON.parse(line) as InboxEvent);
 }
+
+export function pendingBytes(name: string): number {
+  const inbox = ledgerPath(name, "inbox.jsonl");
+  if (!existsSync(inbox)) return 0;
+  const offsetPath = ledgerPath(name, "inbox.offset");
+  const offset = existsSync(offsetPath) ? Number(readJson<number>(offsetPath, 0)) : 0;
+  return statSync(inbox).size - offset;
+}

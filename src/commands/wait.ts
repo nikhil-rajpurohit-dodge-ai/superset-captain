@@ -1,6 +1,6 @@
 import { parse, positional } from "../args.ts";
 import { takeUndelivered } from "../inbox.ts";
-import { readCaptain } from "../ledger.ts";
+import { ledgerPath, readCaptain, writeJsonAtomic } from "../ledger.ts";
 
 // The Captain runs this as a background command; its exit is what wakes the Captain.
 export async function waitCommand(argv: string[]): Promise<void> {
@@ -9,6 +9,7 @@ export async function waitCommand(argv: string[]): Promise<void> {
   readCaptain(name);
   const deadline = Date.now() + Number(values["timeout-min"] ?? 50) * 60_000;
   while (Date.now() < deadline) {
+    writeJsonAtomic(ledgerPath(name, "waiter.json"), new Date().toISOString());
     const events = takeUndelivered(name);
     if (events.length > 0) {
       console.log(JSON.stringify(events, null, 2));
