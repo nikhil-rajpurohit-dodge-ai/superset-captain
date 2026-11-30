@@ -60,10 +60,15 @@ captain hosts | install
 - **Sidebar**: every workspace is tagged `captain-<name>`, which Paradev shows as a folder.
 - **GitHub identity**: workers commit, push and open PRs as the Captain's `--github` account (git config, credential helper and `GH_TOKEN` set per worktree; the login is checked before the agent starts).
 
+## Tested End To End
+
+On a private TypeScript repo, from the Mac: one ask produced a plan and waited for `go`; two Claude workers opened PRs as the configured GitHub account; CI results and review comments reached the worker that owns each PR; two Codex reviewers reviewed the exact PR heads; the Captain asked "Merge?"; `captain pr merge` refused without a go and merged after `merge 3`, pinned to the reviewed head; two Captains exchanged messages; archive and unarchive kept every worktree. The router re-wakes a Captain whose turn died (for example when the laptop slept) and flags a worker that looks busy for two hours without a report.
+
 ## Known Limits
 
 - **Merge gate**: `captain pr merge` needs `merge N` typed in the Captain's chat after the current head was pushed, or `captain approve <name> N`. Text sent into the Captain's terminal with `superset terminals send` looks the same as typing in Claude's transcript. Router and peer messages carry prefixes the gate rejects, and `captain send` refuses the Captain's own terminal, but a raw `superset terminals send` from another agent could still pass as you. `captain approve` is the stronger path.
 - **No cross-host files**: a Captain on one host never reads files on another. Reports come from `superset agents read`; `captain read <peer>` runs on the peer's host.
 - **Paradev cloud workspaces** are not used; only your own hosts.
 - A turn shorter than one poll is caught by its new report, but a worker that ends such a turn without a report is only nudged on the next turn end.
+- Every host that runs a Captain or crew needs the Captain's GitHub account signed in to `gh` there, and the project set up in Paradev on that host.
 - Codex workers: the reviewer preset bypasses approvals; the Claude preset runs with `--dangerously-skip-permissions`. Give workers repositories you are fine with them changing.
