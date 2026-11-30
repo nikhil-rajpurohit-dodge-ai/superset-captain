@@ -4,26 +4,55 @@ A Capy-style Captain and crew for [Paradev](https://paradev.sh) (the `superset` 
 
 It is a Claude skill (`skills/superset-captain/SKILL.md`) plus a small `captain` CLI that does what needs to be deterministic: the crew registry, a router daemon, the event inbox, PR routing, and the merge gate.
 
-## Install
+## Getting Started
 
-Needs Node `>=24.22.1 <25`, `gh`, and the `superset` CLI (2.0.12 or newer) signed in.
+**1. Have these on the machine.**
+- The Paradev desktop app and its CLI, signed in: `superset auth login` (check with `superset auth whoami`).
+- Node `>=24.22.1 <25`.
+- Claude Code, signed in (`claude`, then `/login`). The Captain and implementers are Claude.
+- Optional: Codex, signed in (`codex login`). Reviewers are Codex by default.
+- `gh`, signed in as the GitHub account the workers should commit and open PRs as (`gh auth login`). It must have write access to the repo.
+
+**2. Install.**
 
 ```bash
 git clone https://github.com/nikhil008-git/superset-captain ~/superset-captain
 cd ~/superset-captain && node bin/captain.ts install
 ```
 
-`install` links the skill into `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/` and `captain` into `~/.local/bin/`. Do the same on every host that will run a Captain or its crew.
+This links the skill into `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/` and `captain` into `~/.local/bin/` (put that on your `PATH`).
 
-Hosts are set in `~/.superset-captain/config.json` (`captain hosts` lists them). Only the hosts listed there are ever used.
-
-## Use
+**3. Allow your hosts.** Nothing runs on a host you have not added.
 
 ```bash
-captain new platform --host vm --project cli-harness --repo owner/repo --github <your-gh-login>
+superset hosts list                      # find your machine's host id
+captain hosts add mac <host id>
+captain hosts                            # shows each allowed host and whether it is online
 ```
 
-A `Captain: platform` workspace appears in the sidebar under a `captain-platform` folder, with Claude already running the skill. Talk to it in plain words. Its crew appears in the same folder.
+To keep someone else's host on a shared machine off limits, add its id to `"blocked"` in `~/.superset-captain/config.json`.
+
+**4. Make sure the repo is a Paradev project on that host.**
+
+```bash
+superset projects list --local           # already there? use its name below
+superset projects create --local --name my-app --import ~/code/my-app
+```
+
+**5. Start a Captain.**
+
+```bash
+captain new platform --host mac --project my-app --repo owner/my-app --github <gh login from step 1>
+```
+
+A `Captain: platform` workspace appears in the sidebar under a `captain-platform` folder, with Claude already running the skill. Talk to it in plain words. Its workers appear in the same folder.
+
+**Adding a second machine (a VM).** Repeat steps 1 and 2 on it. Then:
+1. On your laptop, run `captain hosts add vm <its host id>` and copy `~/.superset-captain/config.json` to the VM.
+2. Set the repo up there with `superset projects setup <project id> --host <vm host id> --parent-dir /home/<you>/projects`. Give it an absolute path, because `~` is not expanded.
+3. Start a Captain with `--host vm`, or start workers with `--host vm`.
+
+Every machine that runs a Captain or its workers needs Claude, `gh`, and the project there.
 
 | You type to the Captain | It does |
 |---|---|
